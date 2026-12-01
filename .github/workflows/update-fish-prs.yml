@@ -1,0 +1,64 @@
+# Keeps waiting fish pull requests mergeable (2026-12-01).
+#
+# Every fish PR adds two lines at the same spots in
+# deploy/feeling-fishy/index.html (its image, and its entry at the end
+# of the FISH list), so merging one fish made every other waiting fish
+# PR "conflict" -- 7 at once on 2026-12-01. The conflict is always just
+# "two fish added in the same place", so after each change to the pond
+# page on main, this merges main into every open fish PR keeping both
+# sides (git's union merge for that one file), checks nothing got
+# doubled, and pushes. A PR it can't fix cleanly is left as it was.
+
+name: Keep fish PRs mergeable
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/feeling-fishy/index.html"]
+  workflow_dispatch:
+
+# Only the newest run matters: each one works from the latest main.
+concurrency:
+  group: update-fish-prs
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge main into each waiting fish PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "feeling-fishy-bot"
+          git config user.email "actions@users.noreply.github.com"
+          echo "deploy/feeling-fishy/index.html merge=union" > .git/info/attributes
+          FILE=deploy/feeling-fishy/index.html
+          for b in $(gh pr list --state open --limit 100 --json headRefName --jq '.[].headRefName | select(startswith("fish-submission/"))'); do
+            git fetch -q origin "$b"
+            git checkout -q -B "$b" "origin/$b"
+            if git merge-base --is-ancestor origin/main HEAD; then
+              echo "$b: already up to date"; continue
+            fi
+            if ! git merge -q --no-edit origin/main -m "Merge main (keep both fish)"; then
+              echo "::warning::$b: couldn't merge main cleanly -- left as it was"
+              git merge --abort || true; continue
+            fi
+            # Union merge only suits two fish added side by side: refuse
+            # anything that doubled a fish or left a marker behind.
+            if grep -q '^<<<<<<<\|^>>>>>>>' "$FILE" \
+              || [ -n "$(grep -oE '^  fish[0-9]+:' "$FILE" | sort | uniq -d)" ] \
+              || [ -n "$(grep -oE 'image: EMBEDDED_IMAGES\.fish[0-9]+' "$FILE" | sort | uniq -d)" ]; then
+              echo "::warning::$b: merging main would double a fish -- left as it was"
+              git reset -q --hard "origin/$b"; continue
+            fi
+            git push -q origin "HEAD:$b" && echo "$b: updated"
+          done
