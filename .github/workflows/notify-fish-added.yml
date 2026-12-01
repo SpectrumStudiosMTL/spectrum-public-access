@@ -38,3 +38,27 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python deploy/automation/notify_fish_added.py
+
+  # Merged or closed, the fish's monday item says so ("Live" or
+  # "Closed"), so the board shows where every fish ended up.
+  pipeline-status:
+    if: startsWith(github.event.pull_request.head.ref, 'fish-submission/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Tell monday where the fish ended up
+        env:
+          MONDAY_API_TOKEN: ${{ secrets.MONDAY_API_TOKEN }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
+        run: python deploy/automation/monday_status.py --from-pr-closed

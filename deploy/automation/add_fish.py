@@ -131,19 +131,33 @@ def extract_from_psd(path):
     return rendered.convert("RGBA")
 
 
+# What a person does about a fish that needs cutting out: the same
+# words go on its monday item and in the morning email.
+CUT_OUT_STEPS = ("Download the original from the File column, cut the fish out "
+                 "of its background, and drop the clean transparent PNG into "
+                 "this item's Clean cut-out column. It goes to GitHub by itself.")
+
+
 def extract_from_flat_image(path, suffix):
+    clean = os.environ.get("FISH_CLEAN") == "true"
     if suffix in (".jpg", ".jpeg"):
-        fail("JPEGs can't carry transparency, so there's no reliable way to "
-             "separate the fish from its background automatically. Cut it "
-             "out by hand and run it through add_fish_manual.py instead.")
+        if clean:
+            fail("The clean cut-out is a JPEG, which can't have a see-through "
+                 "background. Export it as a transparent PNG and drop it into "
+                 "Clean cut-out again.", kind="cutout")
+        fail("This fish is a photo or scan (a JPEG), so it needs cutting out "
+             "by hand. " + CUT_OUT_STEPS, kind="cutout")
 
     try:
         with Image.open(path) as image:
             if not has_real_transparency(image):
-                fail("This PNG has no real transparency -- it looks like a "
-                     "flat scan or photo, not pre-isolated artwork. Cut out "
-                     "the background by hand and run it through "
-                     "add_fish_manual.py instead.")
+                if clean:
+                    fail("The clean cut-out still has a solid background. "
+                         "Export it as a PNG with a transparent background and "
+                         "drop it into Clean cut-out again.", kind="cutout")
+                fail("This fish has a solid background (a drawing on paper, a "
+                     "photo or a scan), so it needs cutting out by hand. "
+                     + CUT_OUT_STEPS, kind="cutout")
             return image.convert("RGBA")
     except OSError as e:
         fail(f"Couldn't open the image file -- it may be corrupt: {e}")
@@ -154,10 +168,10 @@ def extract_artwork(path, suffix):
         return extract_from_psd(path)
     if suffix in (".png", ".jpg", ".jpeg"):
         return extract_from_flat_image(path, suffix)
-    fail(f'Unrecognized or unsupported file type "{suffix}". Only .psd and '
-         f'transparent .png are handled automatically -- for .kra, export '
-         f'the "YOUR FISH DESIGN" layer alone as a transparent PNG from '
-         f'Krita, then run it through add_fish_manual.py.')
+    fail(f'This fish is a "{suffix or "unknown"}" file, which can\'t be read '
+         f'automatically (only .psd and transparent .png can). For a Krita '
+         f'.kra, export the "YOUR FISH DESIGN" layer alone as a transparent '
+         f'PNG. ' + CUT_OUT_STEPS, kind="cutout")
 
 
 def main():
