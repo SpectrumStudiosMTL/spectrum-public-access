@@ -142,9 +142,13 @@ const EMBEDDED_AUDIO = {
   drag: "audio/drag.mp3",
 };
 
-/* Embedded demo video (720p). On the real site, use the full-quality
-   file instead:  backgroundVideo: "video/scene.mp4"  */
-const EMBEDDED_VIDEO = "video/background.mp4";
+/* The background video, served from Cloudflare R2 (bucket
+   spectrum-tv-media, media.spectrumpublicaccess.com; moved there
+   2026-12-01). The site itself sent the whole file when a browser asked
+   for part of it, and Safari won't play a video that way. R2 sends
+   parts. Those files are cached for a year, so a changed video needs a
+   NEW name (-v2...). The originals stay in video/ as the source. */
+const EMBEDDED_VIDEO = "https://media.spectrumpublicaccess.com/feeling-fishy/background-v1.mp4";
 
 /* A still frame from the video above, shown instantly while the
    video itself is still buffering — otherwise there's a blank gap
@@ -157,7 +161,7 @@ const EMBEDDED_VIDEO_POSTER = "video/background-poster.webp";
    slice, pre-cropped before encoding, so the file is ~53% smaller
    with zero visible quality loss (nothing here was ever going to be
    on screen on a phone anyway). */
-const EMBEDDED_VIDEO_MOBILE = "video/background-mobile.mp4";
+const EMBEDDED_VIDEO_MOBILE = "https://media.spectrumpublicaccess.com/feeling-fishy/background-mobile-v1.mp4";
 const EMBEDDED_VIDEO_POSTER_MOBILE = "video/background-poster-mobile.webp";
 
 /* The printable fish template, embedded at full print quality.
