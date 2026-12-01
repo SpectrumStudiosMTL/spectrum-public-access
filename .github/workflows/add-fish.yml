@@ -35,15 +35,18 @@ on:
 # same `main`, compute the same number, and each open a PR touching
 # the same fishN.webp / array-insertion point -- a conflict at best,
 # a silently overwritten submission at worst if one PR gets force-
-# merged over the other. cancel-in-progress:false queues runs rather
-# than dropping a submission that arrived while another was in flight.
-concurrency:
-  group: add-fish
-  cancel-in-progress: false
+# merged over the other.
+#
+# NOT a `concurrency:` group (2026-12-01): GitHub keeps only ONE run
+# waiting per group and cancels the one before it, so when 7 cut-outs
+# arrived together 3 were silently dropped. Instead the first step
+# below waits until every earlier run of this workflow has finished --
+# a real queue, any length, in the order the fish arrived.
 
 jobs:
   add-fish:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     # For every step, including the "tell monday" ones at the end. The
     # monday.com item ID only -- never the email itself (this repo is
     # public; notify-fish-added.yml re-fetches the email from monday).
@@ -53,7 +56,23 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: read
     steps:
+      # Waits its turn: any run of this workflow started before this one
+      # and not finished yet goes first (they wait for theirs the same
+      # way, so the order holds).
+      - name: Wait for earlier fish to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            ahead=$(gh api "repos/${{ github.repository }}/actions/workflows/add-fish.yml/runs?per_page=100" \
+              --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < ${{ github.run_id }})] | length")
+            if [ "$ahead" = "0" ]; then break; fi
+            echo "Waiting for $ahead earlier fish..."
+            sleep 20
+          done
+
       - name: Checkout repo
         uses: actions/checkout@v4
 
