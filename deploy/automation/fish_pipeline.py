@@ -32,8 +32,23 @@ HEIGHTS = [28, 48, 20, 58, 38, 18, 32, 46, 60, 25, 40, 54, 22, 36, 50, 64]
 SIZES   = [150, 140, 150, 145, 130, 130, 140, 115, 135, 125, 130, 120, 140, 125, 130, 115]
 
 
-def fail(message, code=1):
+FAIL_REASON_FILE = "/tmp/fish_fail_reason.txt"
+FAIL_KIND_FILE = "/tmp/fish_fail_kind.txt"
+
+
+# kind: "cutout" when a person needs to cut the fish out of its
+# background (a drawing on paper, a photo, a scan); anything else is
+# "attention". Both are written down for the workflow's "tell monday"
+# step (monday_status.py --from-failure), so a refused submission says
+# why on its monday item and in the morning email -- not only in a
+# GitHub log nobody reads (2026-12-01).
+def fail(message, code=1, kind="attention"):
     print(f"::error::{message}")
+    try:
+        Path(FAIL_REASON_FILE).write_text(message, encoding="utf-8")
+        Path(FAIL_KIND_FILE).write_text(kind, encoding="utf-8")
+    except OSError:
+        pass
     sys.exit(code)
 
 

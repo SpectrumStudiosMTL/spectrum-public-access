@@ -1,0 +1,19 @@
+// The "autofish" Worker: monday.com -> GitHub for Feeling Fishy fish,
+// plus the morning check (2026-12-01). Deployed by hand, not by Workers
+// Builds (that's the site, the repo's own wrangler.jsonc):
+//   npx wrangler deploy -c deploy/automation/autofish.wrangler.jsonc
+// Secrets live on the Worker only: MONDAY_API_TOKEN, GITHUB_TOKEN,
+// RESEND_API_KEY, ALERT_EMAIL, CHECK_KEY (see cloudflare-worker.js).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "autofish",
+  "main": "cloudflare-worker.js",
+  "compatibility_date": "2026-07-22",
+  "workers_dev": true,
+  // Keep any variables set in the dashboard.
+  "keep_vars": true,
+  "triggers": {
+    // 13:00 UTC = 8:00 in Montreal in winter, 9:00 in summer.
+    "crons": ["0 13 * * *"]
+  }
+}

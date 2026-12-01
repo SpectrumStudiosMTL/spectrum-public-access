@@ -44,6 +44,12 @@ concurrency:
 jobs:
   add-fish:
     runs-on: ubuntu-latest
+    # For every step, including the "tell monday" ones at the end. The
+    # monday.com item ID only -- never the email itself (this repo is
+    # public; notify-fish-added.yml re-fetches the email from monday).
+    env:
+      ITEM_ID: ${{ github.event.client_payload.item_id || inputs.item_id }}
+      FISH_CLEAN: ${{ github.event.client_payload.clean }}
     permissions:
       contents: write
       pull-requests: write
@@ -66,6 +72,8 @@ jobs:
           FISH_CREATOR_EMAIL: ${{ github.event.client_payload.email || inputs.email }}
           FISH_NAME: ${{ github.event.client_payload.name }}
           FISH_BIO: ${{ github.event.client_payload.bio }}
+          # FISH_CLEAN (job env): "true" when this is a person's clean
+          # cut-out, dropped into the item's Clean cut-out column.
         run: python deploy/automation/add_fish.py
 
       # Opens a PR instead of publishing straight to main — the image
@@ -75,12 +83,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CREATOR: ${{ github.event.client_payload.creator || inputs.creator }}
-          # The monday.com item ID only -- never the email itself. This
-          # repo is public, and notify-fish-added.yml (fires on merge)
-          # re-fetches the email straight from monday.com by this ID
-          # right when it's actually needed, rather than this ever
-          # sitting in a public PR body in the meantime.
-          ITEM_ID: ${{ github.event.client_payload.item_id || inputs.item_id }}
         run: |
           git config user.name "feeling-fishy-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -89,8 +91,28 @@ jobs:
           git add deploy/feeling-fishy/index.html deploy/feeling-fishy/images/fish/
           git commit -m "Add fish from ${CREATOR}"
           git push origin "$BRANCH"
-          gh pr create \
-            --title "New fish submission: ${CREATOR}" \
+          TITLE="New fish submission: ${CREATOR}"
+          if [ "$FISH_CLEAN" = "true" ]; then TITLE="${TITLE} (clean cut-out)"; fi
+          PR_URL=$(gh pr create \
+            --title "$TITLE" \
             --body "Automated submission awaiting review — check the extracted artwork looks right before merging. Merging publishes it live; closing rejects it. <!-- monday-item-id: ${ITEM_ID} -->" \
             --base main \
-            --head "$BRANCH"
+            --head "$BRANCH")
+          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+
+      - name: Tell monday it's waiting for review
+        if: success() && env.ITEM_ID != ''
+        env:
+          MONDAY_API_TOKEN: ${{ secrets.MONDAY_API_TOKEN }}
+        run: |
+          python deploy/automation/monday_status.py --item "$ITEM_ID" --status "Waiting for review" --comment "Ready for review on GitHub: $PR_URL"
+
+      # Anything above refused or broke: say why on the fish's monday
+      # item ("Needs a cut-out" or "Needs attention"). The Worker's
+      # morning check emails it -- nothing sits unnoticed again.
+      - name: Tell monday what went wrong
+        if: failure() && env.ITEM_ID != ''
+        env:
+          MONDAY_API_TOKEN: ${{ secrets.MONDAY_API_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python deploy/automation/monday_status.py --from-failure
